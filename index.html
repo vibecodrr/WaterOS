@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WaterOS · Home</title>
+<style>
+*{box-sizing:border-box}body{background:#081923;color:#f3fcff;font:18px system-ui;margin:0}main{max-width:1320px;margin:auto;padding:3vw 4vw}nav,footer,div,form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav,div{justify-content:space-between}b{font-size:26px;letter-spacing:-1px}button,a,input{font:inherit;color:inherit;background:#ffffff15;border:0;border-radius:32px;padding:14px 20px;cursor:pointer;text-decoration:none}button:hover,a:hover{background:#ffffff30}button:active{transform:scale(.97)}input{cursor:text;min-width:0;width:120px;flex:1}header,article{border-radius:32px;overflow:hidden;position:relative;padding:30px;background:#112c39}header{background:linear-gradient(115deg,#123e5c,#258593 60%,#ffca96);padding:3vw;isolation:isolate;margin:22px 0}svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}h1{font-size:clamp(66px,9vw,128px);font-weight:450;letter-spacing:-.07em;line-height:1.1;margin:0 0 10px}section{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin-bottom:22px}h2{margin:0;font-weight:550;letter-spacing:-1px;font-size:29px}p{color:#b2ccd6;font-size:16px}article{display:grid;gap:18px;align-content:start}audio{width:100%;min-width:0}#remaining{font-size:48px;letter-spacing:-2px;font-variant-numeric:tabular-nums}#spotify{background:#1ed760;color:#052719;font-weight:600}article:last-child{background:#153638}#start{background:#a0f4dc;color:#073635}#voice[aria-pressed=true]{background:#f9bf93;color:#18272c}
+@media(max-width:850px){section{grid-template-columns:1fr}header,article{padding:20px}button,a,input{padding:14px}body{font-size:16px}nav{margin-top:10px}b{font-size:22px}}
+</style>
+<main>
+<nav><b><span style="color:#83e7db">◒</span>　WaterOS</b><button id="voice">Enable “Hey Water”</button></nav>
+<header>
+<svg viewBox="0 0 1100 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<circle cx="831" cy="124" r="75" fill="#ffe4b2"/>
+<path fill="#337981" d="M0 196L430 160Q580 68 677 130T900 141L1100 60V300H0"/>
+<path fill="#155368" d="M0 192Q330 95 532 151T847 170Q944 114 1100 107V300H0"/>
+<path fill="#0e3b52" d="M0 175Q233 126 502 194T938 170L1100 132V300H0"/>
+<path fill="#399497" d="M0 207H1100V300H0"/>
+<path fill="#ffdfaa" d="M690 207h262l-186 6 139 4-183 4 145 4-92 4 65 4-45 2 124-10-36-3 68-7z"/>
+<path fill="#092d43" d="M0 147Q140 153 292 201L640 239 378 245 740 300H0M1100 175L892 227 1051 233 816 300H1100"/>
+</svg>
+<h1 id="clock"></h1><span id="date"></span>
+</header>
+<section>
+<article><div><h2>Music</h2><a id="spotify" href="https://open.spotify.com/" target="_blank" rel="noopener">Spotify ↗</a></div>
+<form id="search"><input id="query" aria-label="Search Spotify" placeholder="Song, artist or playlist" required><button>Search ↗</button></form>
+<div><button id="pick">♫　Local music</button><input hidden type="file" id="files" accept="audio/*"><audio hidden controls id="player"></audio></div>
+</article>
+<article><div><h2>Timer</h2><button id="reset">Reset</button></div>
+<span id="remaining">05:00</span><footer><button data-min="5">5m</button><button data-min="15">15m</button><button data-min="25">25m</button><button id="start">Start</button></footer></article>
+</section>
+<footer><a href="WaterOS.html" target="_blank" rel="noopener">☼　Lights</a><a target="_blank" rel="noopener" href="https://www.youtube.com/">YouTube ↗</a><a target="_blank" rel="noopener" href="https://calendar.google.com/">Calendar ↗</a><button id="full">Full screen</button></footer>
+<p role="status" id="message">Try “Hey Water, set a timer for 10 minutes” or “Hey Water, pause music”.</p>
+</main>
+<script>
+const $=s=>document.getElementById(s),say=t=>$('message').textContent=t,a=$('player')
+function play(){a.play().catch(()=>say('Choose a supported audio file and tap play.'))}
+$('pick').onclick=()=>$('files').click()
+$('files').onchange=e=>{
+ const f=e.target.files[0]
+ if(!f)return
+ if(a.src)URL.revokeObjectURL(a.src)
+ a.src=URL.createObjectURL(f);a.hidden=false;play()
+}
+$('search').onsubmit=e=>{e.preventDefault();window.open('https://open.spotify.com/search/'+encodeURIComponent($('query').value.trim()),'_blank','noopener')}
+let preset=300,left=preset,end=0,ctx
+function display(){
+ $('remaining').textContent=left?[Math.floor(left/60),left%60].map(n=>String(n).padStart(2,'0')).join(':'):'Time’s up!'
+ $('start').textContent=end?'Pause':left===preset?'Start':left?'Resume':'Again'
+}
+function tick(){
+ const now=new Date()
+ $('clock').textContent=now.toTimeString().slice(0,5)
+ $('date').textContent=now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})
+ if(!end)return
+ left=Math.max(0,Math.ceil((end-Date.now())/1000))
+ if(!left){
+ end=0;say('Timer finished.')
+ if(ctx)for(let i=0;i<3;i++){
+ const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+i*.45
+ o.frequency.value=660;g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.35)
+ o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.36)
+ }}
+ display()
+}
+function reset(n){end=0;left=preset=n;display()}
+function toggle(){
+ if(end){tick();end=0}
+ else{if(!left)left=preset;end=Date.now()+left*1000
+ try{ctx=ctx||new AudioContext();ctx.resume()}catch{}}
+ display()
+}
+$('start').onclick=toggle
+$('reset').onclick=()=>reset(preset)
+document.querySelectorAll('[data-min]').forEach(b=>b.onclick=()=>reset(+b.dataset.min*60))
+tick();setInterval(tick,1000)
+$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{say('Full screen unavailable in this browser.')}}
+document.onfullscreenchange=()=>$('full').textContent=document.fullscreenElement?'Exit full screen':'Full screen'
+function command(raw){
+ const m=raw.toLowerCase().match(/\bhey[ ,]+water\b(.*)/)
+ if(!m)return
+ const q=m[1],n=q.match(/\b(\d{1,3})\s*(minute|min|second|sec)/)
+ if(n&&+n[1]){reset(+n[1]*(n[2].startsWith('m')?60:1));toggle()}
+ else if(q.includes('timer')){if(/reset|cancel/.test(q))reset(preset);else if(/pause/.test(q)&&end||/start|resume/.test(q)&&!end)toggle()}
+ else if(q.includes('pause'))a.pause()
+ else if(q.includes('play'))a.src?play():say('Choose local music first.')
+ else say('Try “Hey Water, start timer” or “Hey Water, play music”.')
+}
+let rec
+$('voice').onclick=()=>{
+ if(rec){rec.abort();return}
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition
+ if(!R)return say('Voice unavailable here. Use touch controls.')
+ if(!confirm('The browser may send all speech to its voice provider, including audio before “Hey Water”. Enable while this page is open?'))return
+ try{
+ rec=new R();rec.continuous=true;rec.lang='en-US'
+ rec.onstart=()=>{$('voice').textContent='Stop listening';$('voice').setAttribute('aria-pressed','true');say('Listening for “Hey Water” followed by a command.')}
+ rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)command(e.results[i][0].transcript)}
+ rec.onerror=e=>say('Voice stopped · '+e.error)
+ rec.onend=()=>{rec=null;$('voice').textContent='Enable “Hey Water”';$('voice').setAttribute('aria-pressed','false');if($('message').textContent.startsWith('Listening'))say('Listening ended.')}
+ rec.start()
+ }catch(e){rec=null;say(e.message)}
+}
+</script></html>

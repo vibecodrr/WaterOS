@@ -1,0 +1,9 @@
+*.jks
+*.keystore
+*.pem
+.env*
+local.properties
+out/
+.repo/
+*.img
+*.idsig

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WaterOS · Lighting</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 95% 20%,#90e1e4,transparent 55%),radial-gradient(ellipse at 10% 100%,#c6bdff,transparent 65%),#e9f4ff;min-height:100vh;color:#112844;font:17px system-ui}main{max-width:1160px;margin:auto;padding:4vw}nav,header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}b{font-size:23px;letter-spacing:-1px}button,input{font:inherit;cursor:pointer;accent-color:#1269df}button,article,details{background:#ffffffa8;border:1px solid #ffffffad;border-radius:28px;color:inherit;padding:14px 22px}button:hover{background:white}button:active{transform:scale(.97)}button.on{background:#1269df;color:white}h1{font-size:clamp(40px,5vw,66px);letter-spacing:-.055em;margin:0}header{margin:5vh 0 3vh}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:20px}article{padding:28px;box-shadow:0 14px 40px #23478210}svg{width:38px;height:38px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}h2{letter-spacing:-1px;margin:20px 0 4px}input[type=range]{width:100%;height:42px}input[type=color]{width:50px;height:44px;border:0;background:none}small,p{color:#405976}details{margin-top:22px;border-radius:20px}summary{cursor:pointer}details input{padding:12px;border-radius:12px;border:0;width:100%;margin:6px 0 14px}#status{min-height:24px}nav b{color:#1052ac}
+</style>
+<main><nav><b>◒ &nbsp;WaterOS</b><span id="mode">Demo · simulated lights</span><button id="voice">Enable “Hey Water”</button></nav>
+<header><h1>My lights</h1><button id="off">All off</button></header>
+<section id="cards"></section>
+<h2>Scenes</h2><div class="row" style="justify-content:start"><button data-scene="morning">☀　Morning</button><button data-scene="focus">◎　Focus</button><button data-scene="sunset">◐　Sunset</button><button data-scene="night">☾　Night</button></div>
+<p role="status" id="status">Try “Hey Water, turn on the strips” or “Hey Water, sunset”.</p>
+<details><summary>Connect Tapo lights</summary><p>Use the TP-Link Smart Home integration in Home Assistant. Open this page from your trusted Home Assistant HTTPS origin at /local/WaterOS.html. Use two light entities or light groups. Your token stays in memory until refresh or disconnect.</p>
+<form id="connect"><label>Bulbs<input required pattern="light\.[a-z0-9_]+" placeholder="light.bulbs"></label><label>LED strips<input required pattern="light\.[a-z0-9_]+" placeholder="light.strips"></label><label>Home Assistant long-lived access token<input type="password" autocomplete="off" required></label><button>Connect</button> <button type="button" id="disconnect">Disconnect</button></form></details></main>
+<script>
+const $=id=>document.getElementById(id),say=s=>$('status').textContent=s
+const scenes={morning:[80,'#ffda97'],focus:[100,'#e1f5ff'],sunset:[45,'#ff7350'],night:[10,'#935aff']}
+let lights=[{on:true,b:75,c:'#ffbd62',rgb:true},{on:true,b:50,c:'#8461ff',rgb:true}],session=null
+function draw(){
+$('cards').innerHTML=lights.map((l,i)=>`<article><div class="row"><svg viewBox="0 0 32 32" style="color:${l.on?l.c:'#657285'};filter:drop-shadow(0 1px 1px #22335566)"><path d="${i?'M3 8h26v16H3z M7 14v4 M13 14v4 M19 14v4 M25 14v4':'M12 22c0-5-6-5-6-12a10 10 0 0 1 20 0c0 7-6 7-6 12z M12 26h8 M14 30h4'}"/></svg><button class="${l.on?'on':''}" aria-pressed="${l.on}">${l.on?'On':'Off'}</button></div><h2>${i?'LED strips':'Bulbs'}</h2><small>Tapo · ${l.rgb?'Colour':'White'}</small><div class="row" style="margin-top:20px">Brightness <output>${l.b}%</output></div><input aria-label="Brightness" type="range" min="1" max="100" value="${l.b}"><label class="row" style="display:${l.rgb?'flex':'none'}">Colour<input type="color" value="${l.c}"></label></article>`).join('')
+Array.from($('cards').children).forEach((a,i)=>{
+let [b,c]=a.querySelectorAll('input')
+a.querySelector('button').onclick=()=>change([i],{on:!lights[i].on})
+b.oninput=()=>a.querySelector('output').value=b.value+'%'
+b.onchange=()=>change([i],{on:true,b:+b.value})
+c.onchange=()=>change([i],{on:true,c:c.value})
+})}
+async function api(s,path,data){
+let r=await fetch('/api/'+path,{headers:{Authorization:'Bearer '+s.token,'Content-Type':'application/json'},method:data?'POST':'GET',body:JSON.stringify(data),redirect:'error'})
+if(!r.ok)throw Error('Home Assistant returned '+r.status)
+return r.json()}
+async function read(s){return Promise.all(s.ids.map(async id=>{
+let {state,attributes:a}=await api(s,'states/'+id)
+if(!['on','off'].includes(state))throw Error(id+' unavailable')
+return {on:state==='on',b:Math.max(1,Math.round((a.brightness??255)/2.55)),rgb:(a.supported_color_modes||[]).some(m=>/^(hs|xy|rgb)/.test(m)),c:a.rgb_color?'#'+a.rgb_color.map(x=>x.toString(16).padStart(2,'0')).join(''):'#ffffff'}
+}))}
+let busy=false
+async function change(ids,p){
+if(busy)return say('Please wait for the lights to respond.')
+let s=session
+busy=true
+try{
+for(let i of ids){
+if(s){
+let data={entity_id:s.ids[i]}
+if(p.b)data.brightness_pct=p.b
+if(p.c&&lights[i].rgb)data.rgb_color=p.c.slice(1).match(/../g).map(x=>parseInt(x,16))
+await api(s,'services/light/'+(p.on?'turn_on':'turn_off'),data)
+if(session!==s)return
+}
+Object.assign(lights[i],p)
+}
+say(s?'Command sent to Home Assistant.':'Demo updated · No devices connected.')
+}catch(e){say('Check your lights. '+e.message)}finally{busy=false;draw()}}
+$('connect').onsubmit=async e=>{
+e.preventDefault()
+if(location.protocol!=='https:'||location.pathname!='/local/WaterOS.html')return say('Open this file on your Home Assistant HTTPS server first.')
+let [a,b,t]=e.target.elements,s={ids:[a.value,b.value],token:t.value};t.value=''
+try{let result=await read(s);lights=result;session=s;$('mode').textContent='Home Assistant · connected';draw();say('Lights connected.')}catch(err){say(err.message)}}
+$('disconnect').onclick=()=>location.reload()
+$('off').onclick=()=>change([0,1],{on:false})
+function scene(name){let [b,c]=scenes[name];change([0,1],{on:true,b,c})}
+document.querySelectorAll('[data-scene]').forEach(el=>el.onclick=()=>scene(el.dataset.scene))
+function command(text){
+let match=text.toLowerCase().match(/\bhey water\b(.*)/)
+if(!match)return
+let q=match[1],name=Object.keys(scenes).find(n=>q.includes(n))
+if(name)return scene(name)
+let ids=q.includes('strip')?[1]:q.includes('bulb')?[0]:[0,1],num=q.match(/\b(100|[1-9]\d?)\b/)
+if(/\boff\b/.test(q))change(ids,{on:false})
+else if(num)change(ids,{on:true,b:+num[0]})
+else if(/\bon\b/.test(q))change(ids,{on:true})
+else say('Say “Hey Water” and a command in one phrase.')}
+let rec
+$('voice').onclick=()=>{
+if(rec){rec.abort();return}
+let R=window.SpeechRecognition||window.webkitSpeechRecognition
+if(!R)return say('Speech recognition unavailable in this browser. Touch controls are ready.')
+if(!confirm('While enabled, your browser may send all microphone audio to its speech provider, including speech before “Hey Water”. Continue?'))return
+rec=new R();rec.lang='en-US';rec.continuous=true
+rec.onstart=()=>{$('voice').textContent='Stop listening';say('Listening for “Hey Water” and a command.')}
+rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)command(e.results[i][0].transcript)}
+rec.onerror=e=>say('Voice stopped · '+e.error)
+rec.onend=()=>{rec=null;$('voice').textContent='Enable “Hey Water”';if($('status').textContent.startsWith('Listening'))say('Listening ended.')}
+try{rec.start()}catch(e){rec=null;say(e.message)}}
+draw()
+</script></html>
